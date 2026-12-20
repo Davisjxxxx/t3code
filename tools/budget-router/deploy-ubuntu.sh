@@ -102,7 +102,11 @@ npm exec --yes --package=node@26.14.0 --package=pnpm@12.26.0 -- bash -c '
   set -Eeuo pipefail
   test "$(node --version)" = v26.14.0
   test "$(pnpm --version)" = 12.26.0
-  pnpm install --frozen-lockfile --filter=t3... --filter=@t3tools/monorepo
+  # The native release builder imports helpers from @t3tools/scripts, a separate workspace.
+  # Install its locked dependencies too, including the typescript-legacy parser alias.
+  pnpm install --frozen-lockfile --filter=t3... --filter=@t3tools/monorepo --filter=@t3tools/scripts...
+  pnpm exec node apps/server/scripts/cli.ts build-exe --help >/dev/null
+  echo "Native release-build imports resolved."
   node --experimental-strip-types --test tools/budget-router/server.test.mjs
   python3 -B tools/budget-router/host-policy.test.py
   pnpm exec node apps/server/scripts/cli.ts build-exe --verbose
