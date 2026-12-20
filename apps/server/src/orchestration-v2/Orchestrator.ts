@@ -1,3 +1,4 @@
+import { routeTurn } from "./TurnBudget.ts";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import type {
@@ -8457,6 +8458,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         payload: projection.thread,
       });
       return;
+    }
+    if (
+      process.env.T3_BUDGET_POLICY !== undefined &&
+      command.createdBy === "user" &&
+      (command.creationSource === "web" || command.creationSource === "mobile") &&
+      command.scheduledTaskId === undefined &&
+      command.attachments.length === 0 &&
+      command.guestMessageId === undefined &&
+      command.steerFollowUpOfRunId === undefined &&
+      (command.dispatchMode.type === "start_immediately" ||
+        command.dispatchMode.type === "queue_after_active")
+    ) {
+      const selected = command.modelSelection ?? projection.thread.modelSelection;
+      const model = yield* Effect.try({
+        try: () => routeTurn({
+          project: projection.thread.projectId,
+          provider: selected.instanceId,
+          model: selected.model,
+          text: command.text,
+        }),
+        catch: (cause) => new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: cause instanceof Error && cause.message.startsWith("T3 budget:")
+            ? cause.message : "T3 budget: check the host policy.",
+        }),
+      });
+      if (model !== selected.model) {
+        command = { ...command, modelSelection: { instanceId: selected.instanceId, model } };
+      }
     }
     const destination = command.modelSelection ?? projection.thread.modelSelection;
     const queuedDestination =

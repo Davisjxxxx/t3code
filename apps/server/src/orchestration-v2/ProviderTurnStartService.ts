@@ -1,3 +1,4 @@
+import { reserveTurn } from "./TurnBudget.ts";
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import {
   classifyCodexManagedError,
@@ -1219,6 +1220,26 @@ export const layer: Layer.Layer<
           });
         },
       );
+      const budgetFailure = yield* Effect.sync(() =>
+        reserveTurn({
+          project: projection.thread.projectId,
+          provider: run.providerInstanceId,
+          model: run.modelSelection.model,
+          text: providerMessage.text,
+          run: run.id,
+          thread: run.threadId,
+          attempt: attempt.id,
+        }),
+      );
+      if (budgetFailure !== undefined) {
+        yield* settleStartFailure({
+          signal: "turn-budget-denied",
+          title: "Turn blocked by budget policy",
+          error: new Error(budgetFailure),
+          message: budgetFailure,
+        });
+        return;
+      }
       if (
         expandAssistantCitationsForProvider(providerMessage.text).length >
         PROVIDER_SEND_TURN_MAX_INPUT_CHARS
